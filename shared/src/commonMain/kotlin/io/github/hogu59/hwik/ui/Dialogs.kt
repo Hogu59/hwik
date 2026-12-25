@@ -46,6 +46,8 @@ import io.github.hogu59.hwik.resources.incoming_title
 import io.github.hogu59.hwik.resources.message_title
 import io.github.hogu59.hwik.resources.open
 import io.github.hogu59.hwik.resources.save
+import io.github.hogu59.hwik.resources.setting_always_receive
+import io.github.hogu59.hwik.resources.setting_always_receive_detail
 import io.github.hogu59.hwik.resources.setting_auto_accept
 import io.github.hogu59.hwik.resources.setting_folder
 import io.github.hogu59.hwik.resources.setting_name
@@ -71,6 +73,11 @@ internal fun IncomingDialog(request: IncomingRequest, onAnswer: (Boolean) -> Uni
 internal fun MessageDialog(message: ReceivedMessage, copyText: (String) -> Unit, onClose: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val link = message.text.trim().takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+    fun finish(action: () -> Unit) {
+        action()
+        onClose()
+    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(Res.string.message_title, message.sender)) },
@@ -79,8 +86,10 @@ internal fun MessageDialog(message: ReceivedMessage, copyText: (String) -> Unit,
         },
         confirmButton = {
             Row {
-                if (link != null) TextButton(onClick = { uriHandler.openUri(link) }) { Text(stringResource(Res.string.open)) }
-                TextButton(onClick = { copyText(message.text) }) { Text(stringResource(Res.string.copy)) }
+                if (link != null) {
+                    TextButton(onClick = { finish { uriHandler.openUri(link) } }) { Text(stringResource(Res.string.open)) }
+                }
+                TextButton(onClick = { finish { copyText(message.text) } }) { Text(stringResource(Res.string.copy)) }
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.close)) } },
@@ -127,7 +136,7 @@ internal fun ConnectDialog(connect: suspend (String) -> Boolean, onClose: () -> 
 }
 
 @Composable
-internal fun SettingsDialog(state: HwikState, actions: HwikActions, pickSaveFolder: (() -> Unit)?, onClose: () -> Unit) {
+internal fun SettingsDialog(state: HwikState, actions: HwikActions, platform: PlatformUi, onClose: () -> Unit) {
     var alias by remember { mutableStateOf(state.alias) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -141,25 +150,22 @@ internal fun SettingsDialog(state: HwikState, actions: HwikActions, pickSaveFold
                     singleLine = true,
                     label = { Text(stringResource(Res.string.setting_name)) },
                 )
-                Row(
-                    modifier = Modifier.toggleable(
-                        value = state.autoAccept,
-                        role = Role.Switch,
-                        onValueChange = actions::setAutoAccept,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(stringResource(Res.string.setting_auto_accept), Modifier.weight(1f))
-                    Switch(checked = state.autoAccept, onCheckedChange = null)
+                if (platform.setAlwaysReceive != null) {
+                    SwitchRow(
+                        text = stringResource(Res.string.setting_always_receive),
+                        checked = state.alwaysReceive,
+                        onChange = platform.setAlwaysReceive,
+                        detail = stringResource(Res.string.setting_always_receive_detail),
+                    )
                 }
-                if (pickSaveFolder != null) {
+                SwitchRow(stringResource(Res.string.setting_auto_accept), state.autoAccept, actions::setAutoAccept)
+                if (platform.pickSaveFolder != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(Res.string.setting_folder))
                             Text(state.saveFolder.orEmpty(), style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = pickSaveFolder) { Text(stringResource(Res.string.change)) }
+                        TextButton(onClick = platform.pickSaveFolder) { Text(stringResource(Res.string.change)) }
                     }
                 }
             }
@@ -175,4 +181,19 @@ internal fun SettingsDialog(state: HwikState, actions: HwikActions, pickSaveFold
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.close)) } },
     )
+}
+
+@Composable
+private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, detail: String? = null) {
+    Row(
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }

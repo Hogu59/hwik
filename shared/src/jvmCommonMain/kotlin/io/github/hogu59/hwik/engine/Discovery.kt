@@ -39,7 +39,9 @@ internal class Discovery(
     private val multicast: Multicast?,
     private val self: () -> DeviceInfo,
     private val state: MutableStateFlow<HwikState>,
-    private val isFavorite: (fingerprint: String) -> Boolean,
+    private val settings: SettingsFile,
+    /** 주소를 하나씩 확인해도 되는지. 화면이 없을 때 낯선 네트워크를 훑지 않게 한다. */
+    private val mayScan: () -> Boolean,
 ) {
     private val probes = Semaphore(MAX_PARALLEL_PROBES)
     private val answering: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -74,13 +76,14 @@ internal class Discovery(
         val current = ++round
         refreshing = scope.launch {
             state.update { it.copy(searching = true) }
-            for (device in state.value.devices) launch { probe(device.host, device.port) }
+            val known = launch { probeKnown() }
             for (wait in ANNOUNCE_DELAYS) {
                 delay(wait)
                 announce()
             }
-            if (current !in seenIn.values) scanSubnets()
+            if (mayScan() && current !in seenIn.values) scanSubnets()
             delay(ANSWER_GRACE)
+            known.join()
             state.update { now ->
                 now.copy(searching = false, devices = now.devices.filter { seenIn[it.fingerprint] == current })
             }
@@ -90,14 +93,22 @@ internal class Discovery(
     fun found(device: Device) {
         if (device.fingerprint == self().fingerprint) return
         seenIn[device.fingerprint] = round
-        val known = device.copy(isFavorite = isFavorite(device.fingerprint))
+        settings.remember(PeerAddress(device.fingerprint, device.host, device.port))
+        val known = device.copy(isFavorite = device.fingerprint in settings.current.favorites)
         state.update { now ->
             now.copy(devices = (now.devices.filter { it.fingerprint != known.fingerprint } + known).sortedWith(deviceOrder))
         }
     }
 
-    suspend fun probe(host: String, port: Int): Device? =
-        probes.withPermit { client.register(host, port) }?.also(::found)
+    suspend fun probe(host: String, port: Int, isScan: Boolean = false): Device? =
+        probes.withPermit { client.register(host, port, isScan) }?.also(::found)
+
+    /** 화면이 꺼진 폰은 멀티캐스트를 듣지 않으므로 전에 본 주소로 직접 물어서 깨운다. */
+    private suspend fun probeKnown() = coroutineScope {
+        val listed = state.value.devices.map { it.host to it.port }
+        val remembered = settings.current.recentPeers.map { it.host to it.port }
+        for ((host, port) in (listed + remembered).toSet()) launch { probe(host, port) }
+    }
 
     private fun announce() {
         val interfaces = localInterfaces()
@@ -141,7 +152,7 @@ internal class Discovery(
             val prefix = own.substringBeforeLast('.')
             for (last in 1..254) {
                 val host = "$prefix.$last"
-                if (host != own) launch { probe(host, DEFAULT_PORT) }
+                if (host != own) launch { probe(host, DEFAULT_PORT, isScan = true) }
             }
         }
     }

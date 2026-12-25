@@ -1,6 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">휙</string>
-    <string name="transfer_channel">전송 진행 상황</string>
+
+    <string name="channel_waiting">받기 대기</string>
+    <string name="channel_transfer">전송 진행 상황</string>
+    <string name="channel_request">받기 요청</string>
+    <string name="channel_result">받은 파일과 메시지</string>
+
+    <string name="waiting">파일을 받을 준비가 됐어요</string>
+    <string name="waiting_detail">앱을 닫아도 다른 기기에서 보낼 수 있어요.</string>
+    <string name="turn_off">끄기</string>
     <string name="transferring">파일을 전송하고 있어요</string>
+
+    <string name="files_from">%1$s에서 보낸 파일</string>
+    <string name="one_file">%1$s (%2$s)</string>
+    <string name="many_files">%1$s 외 %2$d개 (%3$s)</string>
+    <string name="accept">받기</string>
+    <string name="decline">거절</string>
+
+    <string name="message_from">%1$s에서 보낸 메시지</string>
+    <string name="many_messages">메시지 %1$d개</string>
+    <string name="received">파일 %1$d개를 받았어요</string>
+    <string name="received_partly">파일 %1$d개를 받았고 %2$d개는 받지 못했어요</string>
+    <string name="receive_failed">파일을 받지 못했어요</string>
 </resources>

@@ -4,6 +4,7 @@ import io.github.hogu59.hwik.Device
 import io.github.hogu59.hwik.DeviceType
 import io.github.hogu59.hwik.HwikActions
 import io.github.hogu59.hwik.HwikState
+import io.github.hogu59.hwik.ReceivedMessage
 import io.github.hogu59.hwik.Selection
 import io.github.hogu59.hwik.Transfer
 import io.github.hogu59.hwik.TransferStatus
@@ -58,7 +59,7 @@ class HwikEngine(
         defaults = Settings(alias = deviceName, saveFolder = store.defaultFolder),
     )
     private val _state = settings.current.let {
-        MutableStateFlow(HwikState(alias = it.alias, autoAccept = it.autoAccept, saveFolder = it.saveFolder))
+        MutableStateFlow(HwikState(it.alias, it.autoAccept, it.alwaysReceive, it.saveFolder))
     }
     val state: StateFlow<HwikState> = _state.asStateFlow()
 
@@ -86,6 +87,9 @@ class HwikEngine(
     @Volatile
     private var selected: List<FileSource> = emptyList()
 
+    @Volatile
+    private var isVisible = false
+
     /** 다른 기기에 보이기 시작한다. */
     fun start() {
         scope.launch(lifecycle) {
@@ -109,6 +113,12 @@ class HwikEngine(
         }
     }
 
+    /** 화면이 보이는지 알린다. 보이기 시작하면 기기를 다시 찾는다. */
+    fun setVisible(visible: Boolean) {
+        isVisible = visible
+        if (visible) refresh()
+    }
+
     fun select(sources: List<FileSource>) {
         selected = sources
         val selection = sources.firstOrNull()?.let { first ->
@@ -125,6 +135,11 @@ class HwikEngine(
     fun setSaveFolder(folder: String) {
         settings.update { it.copy(saveFolder = folder) }
         _state.update { it.copy(saveFolder = folder) }
+    }
+
+    fun setAlwaysReceive(enabled: Boolean) {
+        settings.update { it.copy(alwaysReceive = enabled) }
+        _state.update { it.copy(alwaysReceive = enabled) }
     }
 
     override fun refresh() {
@@ -153,9 +168,9 @@ class HwikEngine(
 
     override fun clearSelection() = select(emptyList())
 
-    override fun answerIncoming(accept: Boolean) = receiver.answer(accept)
+    override fun answerIncoming(requestId: String, accept: Boolean) = receiver.answer(requestId, accept)
 
-    override fun dismissMessage() = _state.update { it.copy(message = null) }
+    override fun dismiss(message: ReceivedMessage) = _state.update { it.copy(messages = it.messages - message) }
 
     override fun cancel(transfer: Transfer) =
         if (transfer.isIncoming) receiver.cancel(transfer.id) else sender.cancel(transfer.id)
@@ -197,7 +212,7 @@ class HwikEngine(
         }
         val multicast = if (lanDiscovery) openMulticast() else null
         val onlineScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
-        val discovery = Discovery(onlineScope, client, multicast, ::self, _state, ::isFavorite)
+        val discovery = Discovery(onlineScope, client, multicast, ::self, _state, settings, mayScan = { isVisible })
         return Online(onlineScope, server, multicast, discovery)
     }
 

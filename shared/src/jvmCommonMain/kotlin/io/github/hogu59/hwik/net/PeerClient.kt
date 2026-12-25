@@ -57,9 +57,10 @@ internal class PeerClient(identity: Identity, private val self: () -> DeviceInfo
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    // 잠든 폰은 깨어나서 답하기까지 1초 넘게 걸리기도 한다.
     private val prober = tls.client(http, expected = null).newBuilder()
-        .connectTimeout(700, TimeUnit.MILLISECONDS)
-        .callTimeout(3, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .callTimeout(5, TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
             // Handshake.peerCertificates는 인증 기관으로 이어지지 않는 인증서를 빼 버리므로 소켓에서 읽는다.
             val session = (chain.connection()!!.socket() as SSLSocket).session
@@ -68,8 +69,14 @@ internal class PeerClient(identity: Identity, private val self: () -> DeviceInfo
         }
         .build()
 
+    /** 대부분 비어 있는 주소를 훑을 때 쓴다. */
+    private val scanner = prober.newBuilder()
+        .connectTimeout(700, TimeUnit.MILLISECONDS)
+        .callTimeout(3, TimeUnit.SECONDS)
+        .build()
+
     /** 상대와 서로 정보를 교환한다. LocalSend 기기가 없으면 null. */
-    suspend fun register(host: String, port: Int): Device? = withContext(Dispatchers.IO) {
+    suspend fun register(host: String, port: Int, isScan: Boolean): Device? = withContext(Dispatchers.IO) {
         val answerer = Answerer()
         val request = Request.Builder()
             .url(endpoint(host, port, "register").build())
@@ -77,7 +84,7 @@ internal class PeerClient(identity: Identity, private val self: () -> DeviceInfo
             .tag(Answerer::class.java, answerer)
             .build()
         try {
-            prober.newCall(request).executeAsync().use { response ->
+            (if (isScan) scanner else prober).newCall(request).executeAsync().use { response ->
                 // 상대가 적어 보낸 지문은 믿지 않고 실제 인증서의 지문을 쓴다.
                 val fingerprint = answerer.fingerprint
                 if (!response.isSuccessful || fingerprint == null) return@use null

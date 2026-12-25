@@ -4,6 +4,8 @@ package io.github.hogu59.hwik
 data class HwikState(
     val alias: String,
     val autoAccept: Boolean,
+    /** 앱을 닫아도 계속 받을지. */
+    val alwaysReceive: Boolean,
     /** 받은 파일을 저장할 폴더. 폴더를 고를 수 없는 플랫폼에서는 null. */
     val saveFolder: String?,
     val network: NetworkStatus = NetworkStatus.Ready,
@@ -11,7 +13,8 @@ data class HwikState(
     val devices: List<Device> = emptyList(),
     val selection: Selection? = null,
     val incoming: IncomingRequest? = null,
-    val message: ReceivedMessage? = null,
+    /** 아직 확인하지 않은 메시지. 먼저 온 것이 앞에 있다. */
+    val messages: List<ReceivedMessage> = emptyList(),
     val transfers: List<Transfer> = emptyList(),
 ) {
     val hasActiveTransfer: Boolean get() = transfers.any { it.isActive }
@@ -46,13 +49,14 @@ sealed interface Selection {
 }
 
 data class IncomingRequest(
+    val id: String,
     val sender: String,
     val firstName: String,
     val fileCount: Int,
     val totalBytes: Long,
 )
 
-data class ReceivedMessage(val sender: String, val text: String)
+data class ReceivedMessage(val id: String, val sender: String, val text: String)
 
 data class Transfer(
     val id: String,
@@ -92,8 +96,10 @@ interface HwikActions {
     /** 고른 항목을 [device]로 보낸다. */
     fun send(device: Device)
     fun clearSelection()
-    fun answerIncoming(accept: Boolean)
-    fun dismissMessage()
+
+    /** [requestId]의 요청에 답한다. 이미 사라진 요청이면 아무 일도 하지 않는다. */
+    fun answerIncoming(requestId: String, accept: Boolean)
+    fun dismiss(message: ReceivedMessage)
     fun cancel(transfer: Transfer)
     fun dismiss(transfer: Transfer)
     fun toggleFavorite(device: Device)

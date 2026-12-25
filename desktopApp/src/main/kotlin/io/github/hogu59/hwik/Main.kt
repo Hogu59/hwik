@@ -65,6 +65,8 @@ fun main() {
             onDispose { Desktop.getDesktop().removeAppEventListener(onReopened) }
         }
 
+        LaunchedEffect(isOpen) { engine.setVisible(isOpen) }
+
         // 창이 닫혀 있을 때 자동으로 받은 파일을 알린다.
         LaunchedEffect(Unit) {
             val announced = HashSet<String>()
@@ -104,8 +106,8 @@ fun main() {
                 }
             }
 
-            LaunchedEffect(state.incoming, state.message) {
-                if (state.incoming == null && state.message == null) return@LaunchedEffect
+            LaunchedEffect(state.incoming, state.messages.lastOrNull()) {
+                if (state.incoming == null && state.messages.isEmpty()) return@LaunchedEffect
                 isOpen = true
                 window.toFront()
                 Desktop.getDesktop().requestForeground(true)

@@ -102,6 +102,8 @@ class PlatformUi(
     val showReceived: (Transfer) -> Unit,
     /** 저장 폴더를 고를 수 없는 플랫폼은 null. */
     val pickSaveFolder: (() -> Unit)? = null,
+    /** 앱을 닫아도 늘 받는 플랫폼은 null. */
+    val setAlwaysReceive: ((Boolean) -> Unit)? = null,
     val acceptsDrop: Boolean = false,
 )
 
@@ -154,10 +156,10 @@ fun App(state: HwikState, actions: HwikActions, platform: PlatformUi, modifier: 
             }
         }
 
-        if (isSettingsOpen) SettingsDialog(state, actions, platform.pickSaveFolder, onClose = { isSettingsOpen = false })
+        if (isSettingsOpen) SettingsDialog(state, actions, platform, onClose = { isSettingsOpen = false })
         if (isConnectOpen) ConnectDialog(actions::connect, onClose = { isConnectOpen = false })
-        state.message?.let { MessageDialog(it, platform.copyText, onClose = actions::dismissMessage) }
-        state.incoming?.let { IncomingDialog(it, onAnswer = actions::answerIncoming) }
+        state.messages.firstOrNull()?.let { MessageDialog(it, platform.copyText, onClose = { actions.dismiss(it) }) }
+        state.incoming?.let { request -> IncomingDialog(request, onAnswer = { actions.answerIncoming(request.id, it) }) }
     }
 }
 

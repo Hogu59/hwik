@@ -38,6 +38,8 @@ import kotlin.time.Duration.Companion.seconds
 private const val MAX_INFO_BYTES = 64 * 1024
 private const val MAX_OFFER_BYTES = 16 * 1024 * 1024
 private const val MAX_ATTEMPTS = 3
+private const val MAX_MESSAGE_BYTES = 100_000
+private const val MAX_UNREAD_MESSAGES = 50
 private val IDLE_CHECK_INTERVAL = 5.seconds
 private val IDLE_LIMIT_NANOS = 60.seconds.inWholeNanoseconds
 
@@ -61,6 +63,7 @@ internal class Receiver(
     }
 
     private class Pending(override val address: InetAddress) : Slot {
+        val id = UUID.randomUUID().toString()
         val decision = CompletableDeferred<Boolean>()
     }
 
@@ -116,9 +119,9 @@ internal class Receiver(
         else -> HttpResponse(404)
     }
 
-    /** 화면에 떠 있는 받기 요청에 답한다. */
-    fun answer(accept: Boolean) {
-        (slot.get() as? Pending)?.decision?.complete(accept)
+    /** 답을 기다리는 요청이 [requestId]일 때만 답한다. */
+    fun answer(requestId: String, accept: Boolean) {
+        (slot.get() as? Pending)?.takeIf { it.id == requestId }?.decision?.complete(accept)
     }
 
     /** 받는 중인 전송을 이쪽에서 취소한다. */
@@ -149,7 +152,8 @@ internal class Receiver(
         if (request.fingerprint != null && !offer.info.isProvenBy(request.fingerprint)) throw HttpError(403)
 
         offer.message()?.let { text ->
-            state.update { it.copy(message = ReceivedMessage(offer.info.alias, text)) }
+            val message = ReceivedMessage(UUID.randomUUID().toString(), offer.info.alias, text)
+            state.update { it.copy(messages = (it.messages + message).takeLast(MAX_UNREAD_MESSAGES)) }
             return HttpResponse(204)
         }
 
@@ -178,6 +182,7 @@ internal class Receiver(
         state.update {
             it.copy(
                 incoming = IncomingRequest(
+                    id = pending.id,
                     sender = offer.info.alias,
                     firstName = safePath(files.first().fileName).last(),
                     fileCount = files.size,
@@ -287,10 +292,14 @@ internal class Receiver(
         status = TransferStatus.Running,
     )
 
-    /** 텍스트 한 건을 보낸 요청이면 그 내용. 미리보기가 내용 전체일 때만 메시지로 본다. */
+    /**
+     * 텍스트 한 건을 보낸 요청이면 그 내용. 미리보기가 내용 전체일 때만 메시지로 본다.
+     *
+     * 메시지는 묻지 않고 받아서 메모리에 쌓아 두므로, 너무 길면 파일처럼 수락을 거치게 한다.
+     */
     private fun PrepareUploadRequest.message(): String? {
-        val file = files.values.singleOrNull() ?: return null
-        return file.preview?.takeIf { file.fileType.startsWith("text/") && it.encodeToByteArray().size.toLong() == file.size }
+        val file = files.values.singleOrNull()?.takeIf { it.fileType.startsWith("text/") && it.size <= MAX_MESSAGE_BYTES }
+        return file?.preview?.takeIf { it.encodeToByteArray().size.toLong() == file.size }
     }
 
     private fun FileMetadata.modifiedAt(): Long? = try {

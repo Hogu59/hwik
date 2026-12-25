@@ -93,8 +93,26 @@ class HwikEngineTest {
         val (phone, mac) = connectedPair()
         phone.select(listOf(source("a.txt", ByteArray(10))))
         phone.send(phone.peer())
+        mac.answer(accept = false)
+
+        assertEquals(TransferStatus.Rejected, phone.finishedTransfer().status)
+        assertEquals(emptySet(), received("mac"))
+    }
+
+    @Test
+    fun `사라진 요청에 뒤늦게 답해도 다음 요청을 받아들이지 않는다`() = test {
+        val (phone, mac) = connectedPair()
+        phone.select(listOf(source("a.txt", ByteArray(10))))
+        phone.send(phone.peer())
+        val gone = mac.await { it.incoming != null }.incoming!!
+        phone.cancel(phone.state.value.transfers.first())
+        mac.await { it.incoming == null }
+
+        phone.select(listOf(source("b.txt", ByteArray(10))))
+        phone.send(phone.peer())
         mac.await { it.incoming != null }
-        mac.answerIncoming(accept = false)
+        mac.answerIncoming(gone.id, accept = true)
+        mac.answer(accept = false)
 
         assertEquals(TransferStatus.Rejected, phone.finishedTransfer().status)
         assertEquals(emptySet(), received("mac"))
@@ -107,7 +125,7 @@ class HwikEngineTest {
         phone.select(listOf(source("a.txt", ByteArray(10))))
         phone.send(phone.peer())
         assertEquals("phone", mac.await { it.incoming != null }.incoming?.sender)
-        mac.answerIncoming(accept = false)
+        mac.answer(accept = false)
         phone.finishedTransfer()
 
         mac.toggleFavorite(mac.peer())
@@ -118,14 +136,32 @@ class HwikEngineTest {
     }
 
     @Test
-    fun `텍스트는 파일이 아니라 메시지로 보인다`() = test {
+    fun `텍스트는 파일이 아니라 메시지로 쌓인다`() = test {
         val (phone, mac) = connectedPair()
-        phone.selectText("https://example.com/한글")
-        phone.send(phone.peer())
+        for (text in listOf("https://example.com/한글", "두 번째")) {
+            phone.selectText(text)
+            phone.send(phone.peer())
+            assertEquals(TransferStatus.Finished, phone.finishedTransfer().status)
+        }
 
-        assertEquals("https://example.com/한글", mac.await { it.message != null }.message?.text)
-        assertEquals(TransferStatus.Finished, phone.finishedTransfer().status)
+        val messages = mac.await { it.messages.size == 2 }.messages
+        assertEquals(listOf("https://example.com/한글", "두 번째"), messages.map { it.text })
         assertEquals(emptySet(), received("mac"))
+        mac.dismiss(messages.first())
+        assertEquals(listOf("두 번째"), mac.state.value.messages.map { it.text })
+    }
+
+    @Test
+    fun `메시지로 보기에 너무 긴 텍스트는 파일로 받는다`() = test {
+        val (phone, mac) = connectedPair()
+        val text = "가".repeat(100_000)
+        phone.selectText(text)
+        phone.send(phone.peer())
+        mac.accept()
+
+        assertEquals(TransferStatus.Finished, phone.finishedTransfer().status)
+        mac.finishedTransfer()
+        assertEquals(text, file("mac", received("mac").single()).readText())
     }
 
     @Test
@@ -215,12 +251,28 @@ class HwikEngineTest {
         val (phone, mac) = connectedPair()
         mac.toggleFavorite(mac.peer())
         mac.setAlias("새 이름")
+        mac.setAlwaysReceive(true)
         mac.stop()
 
         val restarted = engine("mac")
         assertTrue(phone.connect("127.0.0.1:${restarted.awaitPort()}"))
         assertEquals("새 이름", phone.peer().alias)
         assertTrue(restarted.await { it.devices.isNotEmpty() }.devices.single().isFavorite)
+        assertTrue(restarted.state.value.alwaysReceive)
+    }
+
+    @Test
+    fun `다시 켠 뒤에도 전에 본 기기는 알림을 기다리지 않고 찾아간다`() = test {
+        val (phone, mac) = connectedPair()
+        mac.stop()
+
+        val restarted = engine("mac")
+        restarted.awaitPort()
+        assertEquals(emptyList(), restarted.state.value.devices)
+        restarted.refresh()
+        val found = restarted.await { it.devices.isNotEmpty() }.devices.single()
+        assertEquals(phone.state.value.alias, found.alias)
+        assertEquals(phone.awaitPort(), found.port)
     }
 
     @Test
@@ -340,10 +392,10 @@ class HwikEngineTest {
 
     private suspend fun HwikEngine.await(condition: (HwikState) -> Boolean): HwikState = state.first(condition)
 
-    private suspend fun HwikEngine.accept() {
-        await { it.incoming != null }
-        answerIncoming(accept = true)
-    }
+    private suspend fun HwikEngine.accept() = answer(accept = true)
+
+    private suspend fun HwikEngine.answer(accept: Boolean) =
+        answerIncoming(await { it.incoming != null }.incoming!!.id, accept)
 
     private suspend fun HwikEngine.finishedTransfer(): Transfer =
         await { state -> state.transfers.isNotEmpty() && !state.hasActiveTransfer }.transfers.first()

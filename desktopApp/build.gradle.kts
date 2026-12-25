@@ -25,7 +25,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "Hwik"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             macOS {
                 bundleID = "io.github.hogu59.hwik"
                 dockName = "휙"
