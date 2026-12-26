@@ -21,6 +21,9 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "io.github.hogu59.hwik.MainKt"
+        // 메뉴 막대에 계속 떠 있으므로 메모리를 적게 쓰게 한다. 기본값은 전송이 끝난 뒤에도 힙을 크게 잡아 둔다.
+        // C1 컴파일러만 쓰면 더 줄지만 암호화 가속이 빠져 전송이 10배 넘게 느려진다.
+        jvmArgs("-XX:+UseSerialGC", "-Xms16m", "-Xmx256m")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
