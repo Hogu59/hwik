@@ -1,7 +1,7 @@
 package io.github.hogu59.hwik
 
 import android.app.Notification
-import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.ClipData
 import android.content.Context
@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Job
@@ -39,12 +41,7 @@ class HwikService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val engine = (application as HwikApplication).engine
         val now = engine.state.value
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification(now.percent),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-        )
+        show(now.percent)
         watching?.cancel()
         watching = scope.launch {
             engine.state
@@ -64,10 +61,12 @@ class HwikService : Service() {
         super.onDestroy()
     }
 
-    /** 전송하는 동안에만 CPU를 깨워 둔다. */
+    /** 지금 하는 일을 알림에 보여 주고, 전송하는 동안에만 CPU를 깨워 둔다. */
     private fun show(percent: Int?) {
         if (percent == null) wakeLock.release() else wakeLock.acquire(TimeUnit.HOURS.toMillis(6))
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(percent))
+        // 번호를 나눠야 시스템이 앞의 알림을 거둔다. 같은 번호를 쓰면 대기 알림을 숨겼을 때 끝난 전송이 계속 떠 있는다.
+        val id = if (percent == null) WAITING_ID else TRANSFER_ID
+        ServiceCompat.startForeground(this, id, notification(percent), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
     }
 
     private fun notification(percent: Int?): Notification {
@@ -75,11 +74,23 @@ class HwikService : Service() {
             notification(Channel.Waiting, getString(R.string.waiting))
                 .setContentText(getString(R.string.waiting_detail))
                 .setShowWhen(false)
-                .addAction(0, getString(R.string.turn_off), HwikReceiver.intentFor(this, HwikReceiver.TURN_OFF))
+                .addAction(0, getString(R.string.hide_waiting), openWaitingChannel())
         } else {
             notification(Channel.Transfer, getString(R.string.transferring)).setProgress(100, percent, percent == 0)
         }
-        return builder.setOngoing(true).setOnlyAlertOnce(true).build()
+        return builder
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    /** 대기 알림만 끌 수 있는 시스템 화면. 안드로이드는 앱이 상주 알림을 스스로 숨기는 것을 막는다. */
+    private fun openWaitingChannel(): PendingIntent {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, Channel.Waiting.id)
+        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     /** 진행 중인 전송 전체의 진행률. 전송이 없으면 null. */
@@ -91,7 +102,8 @@ class HwikService : Service() {
         }
 
     companion object {
-        private const val NOTIFICATION_ID = 1
+        private const val WAITING_ID = 1
+        private const val TRANSFER_ID = 5
 
         /** 서비스를 띄운다. [granted]는 서비스가 떠 있는 동안에도 읽어야 하는 항목이다. */
         fun start(context: Context, granted: ClipData? = null) {

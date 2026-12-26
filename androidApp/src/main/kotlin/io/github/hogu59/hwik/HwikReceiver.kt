@@ -12,7 +12,6 @@ class HwikReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACCEPT -> engine.answerIncoming(intent.identifier.orEmpty(), accept = true)
             DECLINE -> engine.answerIncoming(intent.identifier.orEmpty(), accept = false)
-            TURN_OFF -> engine.setAlwaysReceive(false)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
                 if (engine.state.value.alwaysReceive) HwikService.start(context)
         }
@@ -21,10 +20,9 @@ class HwikReceiver : BroadcastReceiver() {
     companion object {
         const val ACCEPT = "io.github.hogu59.hwik.ACCEPT"
         const val DECLINE = "io.github.hogu59.hwik.DECLINE"
-        const val TURN_OFF = "io.github.hogu59.hwik.TURN_OFF"
 
         /** 요청마다 다른 인텐트를 만들어, 사라진 요청의 알림을 눌러도 새 요청에 답하지 않게 한다. */
-        fun intentFor(context: Context, action: String, requestId: String? = null): PendingIntent {
+        fun intentFor(context: Context, action: String, requestId: String): PendingIntent {
             val intent = Intent(context, HwikReceiver::class.java).setAction(action).setIdentifier(requestId)
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         }

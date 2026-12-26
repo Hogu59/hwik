@@ -3,13 +3,14 @@
     <string name="app_name">휙</string>
 
     <string name="channel_waiting">받기 대기</string>
+    <string name="channel_waiting_detail">이 알림을 꺼도 앱을 닫은 채로 계속 받아요.</string>
     <string name="channel_transfer">전송 진행 상황</string>
     <string name="channel_request">받기 요청</string>
     <string name="channel_result">받은 파일과 메시지</string>
 
     <string name="waiting">파일을 받을 준비가 됐어요</string>
-    <string name="waiting_detail">앱을 닫아도 다른 기기에서 보낼 수 있어요.</string>
-    <string name="turn_off">끄기</string>
+    <string name="waiting_detail">이 알림은 숨겨도 계속 받아요.</string>
+    <string name="hide_waiting">알림 숨기기</string>
     <string name="transferring">파일을 전송하고 있어요</string>
 
     <string name="files_from">%1$s에서 보낸 파일</string>

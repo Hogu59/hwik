@@ -17,16 +17,22 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** 알림 종류. 시스템 설정에서 종류별로 끌 수 있다. */
-enum class Channel(val id: String, @StringRes val label: Int, val importance: Int) {
-    Waiting("waiting", R.string.channel_waiting, NotificationManager.IMPORTANCE_LOW),
+/** 알림 종류. 시스템 설정에서 종류별로 끌 수 있고, [detail]은 그 화면에 보인다. */
+enum class Channel(val id: String, @StringRes val label: Int, val importance: Int, @StringRes val detail: Int? = null) {
+    Waiting("waiting", R.string.channel_waiting, NotificationManager.IMPORTANCE_LOW, R.string.channel_waiting_detail),
     Transfer("transfer", R.string.channel_transfer, NotificationManager.IMPORTANCE_LOW),
     Request("request", R.string.channel_request, NotificationManager.IMPORTANCE_HIGH),
     Result("result", R.string.channel_result, NotificationManager.IMPORTANCE_DEFAULT),
 }
 
-fun Context.createNotificationChannels() = getSystemService(NotificationManager::class.java)
-    .createNotificationChannels(Channel.entries.map { NotificationChannel(it.id, getString(it.label), it.importance) })
+fun Context.createNotificationChannels() {
+    val channels = Channel.entries.map { channel ->
+        NotificationChannel(channel.id, getString(channel.label), channel.importance).apply {
+            description = channel.detail?.let(::getString)
+        }
+    }
+    getSystemService(NotificationManager::class.java).createNotificationChannels(channels)
+}
 
 /** 누르면 앱이 열리는 알림. */
 fun Context.notification(channel: Channel, title: String): NotificationCompat.Builder {
@@ -104,7 +110,7 @@ class Notifier(private val context: Context, private val engine: HwikEngine) {
         notifications.notify(transfer.id, RESULT_ID, notification.build())
     }
 
-    // 1번은 HwikService의 알림이다.
+    // 1번과 5번은 HwikService의 알림이다.
     private companion object {
         const val REQUEST_ID = 2
         const val MESSAGE_ID = 3

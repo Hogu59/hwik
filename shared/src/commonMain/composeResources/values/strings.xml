@@ -58,7 +58,7 @@
     <string name="settings">설정</string>
     <string name="setting_name">이 기기 이름</string>
     <string name="setting_always_receive">앱을 닫아도 받기</string>
-    <string name="setting_always_receive_detail">알림이 하나 계속 표시되고 배터리를 조금 더 써요.</string>
+    <string name="setting_always_receive_detail">대기 알림은 숨길 수 있어요. 배터리를 조금 더 써요.</string>
     <string name="setting_auto_accept">즐겨찾기한 기기는 묻지 않고 받기</string>
     <string name="setting_folder">저장 폴더</string>
     <string name="change">변경</string>
